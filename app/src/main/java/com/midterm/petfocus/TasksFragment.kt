@@ -1,243 +1,189 @@
 package com.midterm.petfocus
 
-import android.app.AlertDialog
-import android.content.res.ColorStateList
-import android.graphics.Color
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ProgressBar
-import android.widget.RadioGroup
-import android.widget.TextView
-import android.widget.Toast
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-import com.google.android.material.textfield.TextInputEditText
-import kotlinx.coroutines.Job
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import com.midterm.petfocus.data.Difficulty
+import com.midterm.petfocus.data.Repeat
+import com.midterm.petfocus.data.Task
+import com.midterm.petfocus.databinding.DialogAddTaskBinding
+import com.midterm.petfocus.databinding.FragmentTasksBinding
+import com.midterm.petfocus.logic.GameRules
+import com.midterm.petfocus.ui.RewardFx
+import com.midterm.petfocus.ui.art.ArtIcons
+import com.midterm.petfocus.ui.tasks.TaskAdapter
+import com.midterm.petfocus.ui.tasks.TaskFilter
+import com.midterm.petfocus.ui.tasks.TasksViewModel
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-class TasksFragment : Fragment() {
+class TasksFragment : Fragment(R.layout.fragment_tasks) {
 
-    private lateinit var database: FocusPetDatabase
-    private lateinit var adapter: TasksAdapter
-
-    private lateinit var tvCoinsBadge: TextView
-    private lateinit var tvPetMoodStatus: TextView
-    private lateinit var pbPetMood: ProgressBar
-    private lateinit var tvEmptyTasks: TextView
-    private lateinit var rvTasks: RecyclerView
-    private lateinit var chipGroupFilter: ChipGroup
-    private lateinit var fabAddTask: ExtendedFloatingActionButton
-
-    private var observeJob: Job? = null
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_tasks, container, false)
-    }
+    private val vm: TasksViewModel by viewModels()
+    private var binding: FragmentTasksBinding? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+        val b = FragmentTasksBinding.bind(view)
+        binding = b
 
-        database = FocusPetDatabase.getDatabase(requireContext())
-
-        tvCoinsBadge = view.findViewById(R.id.tv_coins_badge)
-        tvPetMoodStatus = view.findViewById(R.id.tv_pet_mood_status)
-        pbPetMood = view.findViewById(R.id.pb_pet_mood)
-        tvEmptyTasks = view.findViewById(R.id.tv_empty_tasks)
-        rvTasks = view.findViewById(R.id.rv_tasks)
-        chipGroupFilter = view.findViewById(R.id.chip_group_filter)
-        fabAddTask = view.findViewById(R.id.fab_add_task)
-
-        setupRecyclerView()
-        setupFilters()
-        refreshStatsUI()
-        observeTasks(null)
-
-        fabAddTask.setOnClickListener {
-            showTaskDialog(existingTask = null)
-        }
-    }
-
-    private fun setupRecyclerView() {
-        adapter = TasksAdapter(
-            onCompleteClick = { task -> markTaskCompleted(task) },
-            onFailClick = { task -> confirmTaskFailed(task) },
-            onDeleteClick = { task -> confirmDeleteTask(task) },
-            onEditClick = { task -> showTaskDialog(existingTask = task) }
+        lateinit var adapter: TaskAdapter
+        adapter = TaskAdapter(
+            onComplete = { task, anchor ->
+                val (coins, _) = GameRules.taskReward(task, System.currentTimeMillis())
+                RewardFx.floatText(anchor, "+$coins 🪙")
+                vm.complete(task)
+            },
+            onUncheck = { task ->
+                // Hỏi lại trước khi trừ thưởng; bấm Hủy thì vẽ lại để checkbox tick trở lại
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Bỏ đánh dấu hoàn thành?")
+                    .setMessage(
+                        "Sẽ trừ lại ${task.coinsEarned} xu và ${task.expEarned} EXP đã nhận." +
+                            if (task.repeat.days > 0) "\nViệc lặp kế tiếp (nếu chưa làm) cũng bị xóa." else ""
+                    )
+                    .setNegativeButton("Hủy") { _, _ -> adapter.notifyItemChanged(adapter.currentList.indexOf(task)) }
+                    .setOnCancelListener { adapter.notifyItemChanged(adapter.currentList.indexOf(task)) }
+                    .setPositiveButton("Bỏ đánh dấu") { _, _ -> vm.uncomplete(task) }
+                    .show()
+            },
+            onEdit = { showTaskDialog(it) },
+            onDelete = { deleteWithUndo(it) }
         )
-        rvTasks.layoutManager = LinearLayoutManager(requireContext())
-        rvTasks.adapter = adapter
-    }
+        b.rvTasks.adapter = adapter
 
-    private fun setupFilters() {
-        chipGroupFilter.setOnCheckedStateChangeListener { _, checkedIds ->
-            val filter = when (checkedIds.firstOrNull()) {
-                R.id.chip_pending -> TaskStatus.PENDING
-                R.id.chip_completed -> TaskStatus.COMPLETED
-                R.id.chip_failed -> TaskStatus.FAILED
-                else -> null
+        // Vuốt sang trái/phải để xóa
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, t: RecyclerView.ViewHolder) = false
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
+                val pos = vh.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) deleteWithUndo(adapter.currentList[pos])
             }
-            observeTasks(filter)
-        }
-    }
+        }).attachToRecyclerView(b.rvTasks)
 
-    private fun observeTasks(statusFilter: TaskStatus?) {
-        observeJob?.cancel()
-        observeJob = viewLifecycleOwner.lifecycleScope.launch {
-            val flow = if (statusFilter == null) {
-                database.taskDao().getAllTasks()
-            } else {
-                database.taskDao().getTasksByStatus(statusFilter.name)
-            }
+        b.fabAddTask.setOnClickListener { showTaskDialog(null) }
 
-            flow.collect { list ->
-                adapter.submitList(list)
-                tvEmptyTasks.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            }
-        }
-    }
-
-    private fun showTaskDialog(existingTask: TaskEntity?) {
-        val dialogView = LayoutInflater.from(requireContext())
-            .inflate(R.layout.dialog_add_edit_task, null)
-
-        val tvDialogTitle = dialogView.findViewById<TextView>(R.id.tv_dialog_title)
-        val edtTitle = dialogView.findViewById<TextInputEditText>(R.id.edt_task_title)
-        val edtDesc = dialogView.findViewById<TextInputEditText>(R.id.edt_task_desc)
-        val rgDifficulty = dialogView.findViewById<RadioGroup>(R.id.rg_difficulty)
-
-        if (existingTask != null) {
-            tvDialogTitle.text = "Chỉnh sửa nhiệm vụ"
-            edtTitle.setText(existingTask.title)
-            edtDesc.setText(existingTask.description)
-            when (existingTask.getDifficultyEnum()) {
-                TaskDifficulty.EASY -> rgDifficulty.check(R.id.rb_easy)
-                TaskDifficulty.MEDIUM -> rgDifficulty.check(R.id.rb_medium)
-                TaskDifficulty.HARD -> rgDifficulty.check(R.id.rb_hard)
+        b.chipFilters.setOnCheckedStateChangeListener { _, ids ->
+            vm.filter.value = when (ids.firstOrNull()) {
+                R.id.chip_todo -> TaskFilter.TODO
+                R.id.chip_overdue -> TaskFilter.OVERDUE
+                R.id.chip_done -> TaskFilter.DONE
+                else -> TaskFilter.ALL
             }
         }
 
-        val dialog = AlertDialog.Builder(requireContext())
-            .setView(dialogView)
-            .setPositiveButton(if (existingTask == null) "Thêm" else "Lưu", null)
-            .setNegativeButton("Hủy", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val title = edtTitle.text?.toString()?.trim().orEmpty()
-                val desc = edtDesc.text?.toString()?.trim().orEmpty()
-
-                if (title.isEmpty()) {
-                    edtTitle.error = "Vui lòng nhập tên công việc"
-                    return@setOnClickListener
-                }
-
-                val selectedDifficulty = when (rgDifficulty.checkedRadioButtonId) {
-                    R.id.rb_medium -> TaskDifficulty.MEDIUM
-                    R.id.rb_hard -> TaskDifficulty.HARD
-                    else -> TaskDifficulty.EASY
-                }
-
-                viewLifecycleOwner.lifecycleScope.launch {
-                    if (existingTask == null) {
-                        database.taskDao().insertTask(
-                            TaskEntity(
-                                title = title,
-                                description = desc,
-                                difficulty = selectedDifficulty.name,
-                                rewardCoins = selectedDifficulty.rewardCoins,
-                                moodPenalty = selectedDifficulty.moodPenalty
-                            )
-                        )
-                        Toast.makeText(requireContext(), "Đã thêm công việc!", Toast.LENGTH_SHORT).show()
-                    } else {
-                        database.taskDao().updateTask(
-                            existingTask.copy(
-                                title = title,
-                                description = desc,
-                                difficulty = selectedDifficulty.name,
-                                rewardCoins = selectedDifficulty.rewardCoins,
-                                moodPenalty = selectedDifficulty.moodPenalty
-                            )
-                        )
-                        Toast.makeText(requireContext(), "Đã cập nhật công việc!", Toast.LENGTH_SHORT).show()
-                    }
-                    dialog.dismiss()
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun markTaskCompleted(task: TaskEntity) {
         viewLifecycleOwner.lifecycleScope.launch {
-            database.taskDao().updateTask(task.copy(status = TaskStatus.COMPLETED.name))
-            PetStatsManager.addCoins(requireContext(), task.rewardCoins)
-            refreshStatsUI()
-            Toast.makeText(
-                requireContext(),
-                "Hoàn thành! +${task.rewardCoins} xu",
-                Toast.LENGTH_SHORT
-            ).show()
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    vm.tasks.collect {
+                        adapter.submitList(it)
+                        b.tvEmpty.isVisible = it.isEmpty()
+                    }
+                }
+                launch { vm.summary.collect { b.tvTasksSummary.text = it } }
+                launch { vm.messages.collect { Snackbar.make(b.root, ArtIcons.art(requireContext(), it)!!, Snackbar.LENGTH_LONG).show() } }
+            }
         }
     }
 
-    private fun confirmTaskFailed(task: TaskEntity) {
-        AlertDialog.Builder(requireContext())
-            .setTitle("Không hoàn thành công việc?")
-            .setMessage("Thú cưng của bạn sẽ bị trừ ${task.moodPenalty} điểm tâm trạng.")
-            .setPositiveButton("Xác nhận") { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    database.taskDao().updateTask(task.copy(status = TaskStatus.FAILED.name))
-                    val newMood = PetStatsManager.decreaseMood(requireContext(), task.moodPenalty)
-                    refreshStatsUI()
-                    Toast.makeText(
-                        requireContext(),
-                        "Pet bị trừ ${task.moodPenalty} tâm trạng (Còn $newMood/100)",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-            .setNegativeButton("Hủy", null)
+    private fun deleteWithUndo(task: Task) {
+        vm.delete(task)
+        val root = binding?.root ?: return
+        Snackbar.make(root, "Đã xóa “${task.title}”", Snackbar.LENGTH_LONG)
+            .setAction("Hoàn tác") { vm.restore(task) }
             .show()
     }
 
-    private fun confirmDeleteTask(task: TaskEntity) {
-        AlertDialog.Builder(requireContext())
-            .setTitle("Xóa công việc")
-            .setMessage("Xóa \"${task.title}\" khỏi danh sách?")
-            .setPositiveButton("Xóa") { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    database.taskDao().deleteTask(task)
-                }
-            }
-            .setNegativeButton("Hủy", null)
-            .show()
-    }
+    /** Dùng chung cho thêm mới (task = null) và sửa task. */
+    private fun showTaskDialog(task: Task?) {
+        val d = DialogAddTaskBinding.inflate(LayoutInflater.from(requireContext()))
+        var dueDate: Long? = task?.dueDate
+        val fmt = SimpleDateFormat("EEEE, dd/MM/yyyy", Locale.forLanguageTag("vi"))
 
-    private fun refreshStatsUI() {
-        val coins = PetStatsManager.getCoins(requireContext())
-        val mood = PetStatsManager.getMood(requireContext())
-
-        tvCoinsBadge.text = "🪙 $coins Xu"
-        tvPetMoodStatus.text = "🐾 Tâm trạng Pet: $mood/100"
-        pbPetMood.progress = mood
-
-        val color = when {
-            mood >= 70 -> "#66BB6A"
-            mood >= 40 -> "#FFA726"
-            else -> "#EF5350"
+        fun selectedDifficulty() = when (d.toggleDifficulty.checkedButtonId) {
+            R.id.btn_easy -> Difficulty.EASY
+            R.id.btn_hard -> Difficulty.HARD
+            else -> Difficulty.MEDIUM
         }
-        pbPetMood.progressTintList = ColorStateList.valueOf(Color.parseColor(color))
+        fun refresh() {
+            val diff = selectedDifficulty()
+            d.tvRewardPreview.text = "Thưởng: +${diff.coins} xu • +${diff.exp} EXP (trễ hạn chỉ nhận 50%)"
+            d.tvDue.text = dueDate?.let { "Hạn: " + fmt.format(Date(it)) } ?: "Không có hạn chót"
+            d.btnClearDue.isVisible = dueDate != null
+        }
+
+        d.etTitle.setText(task?.title.orEmpty())
+        d.toggleDifficulty.check(
+            when (task?.difficulty ?: Difficulty.MEDIUM) {
+                Difficulty.EASY -> R.id.btn_easy
+                Difficulty.MEDIUM -> R.id.btn_medium
+                Difficulty.HARD -> R.id.btn_hard
+            }
+        )
+        d.toggleDifficulty.addOnButtonCheckedListener { _, _, _ -> refresh() }
+        d.toggleRepeat.check(
+            when (task?.repeat ?: Repeat.NONE) {
+                Repeat.NONE -> R.id.btn_repeat_none
+                Repeat.DAILY -> R.id.btn_repeat_daily
+                Repeat.WEEKLY -> R.id.btn_repeat_weekly
+            }
+        )
+        fun selectedRepeat() = when (d.toggleRepeat.checkedButtonId) {
+            R.id.btn_repeat_daily -> Repeat.DAILY
+            R.id.btn_repeat_weekly -> Repeat.WEEKLY
+            else -> Repeat.NONE
+        }
+        d.btnClearDue.setOnClickListener { dueDate = null; refresh() }
+        d.btnPickDue.setOnClickListener {
+            val cal = Calendar.getInstance().apply { dueDate?.let { timeInMillis = it } }
+            DatePickerDialog(requireContext(), { _, y, m, day ->
+                val picked = Calendar.getInstance().apply { set(y, m, day) }.timeInMillis
+                dueDate = GameRules.startOfDay(picked)
+                refresh()
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply {
+                datePicker.minDate = GameRules.startOfDay(System.currentTimeMillis())
+            }.show()
+        }
+        refresh()
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(if (task == null) "Thêm công việc" else "Sửa công việc")
+            .setView(d.root)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Lưu", null)
+            .show()
+
+        // Tự xử lý nút Lưu để không đóng hộp thoại khi tên còn trống
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val title = d.etTitle.text?.toString()?.trim().orEmpty()
+            if (title.isEmpty()) {
+                d.tilTitle.error = "Hãy nhập tên công việc"
+                return@setOnClickListener
+            }
+            val base = task ?: Task(title = title)
+            val repeat = selectedRepeat()
+            // Việc lặp lại mà chưa chọn hạn thì lấy hạn là hôm nay
+            val due = dueDate ?: if (repeat != Repeat.NONE) GameRules.startOfDay(System.currentTimeMillis()) else null
+            vm.save(base.copy(title = title, difficulty = selectedDifficulty(), dueDate = due, repeat = repeat))
+            dialog.dismiss()
+        }
+    }
+
+    override fun onDestroyView() {
+        binding = null
+        super.onDestroyView()
     }
 }
