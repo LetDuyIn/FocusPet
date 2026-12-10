@@ -53,7 +53,7 @@ class TasksFragment : Fragment(R.layout.fragment_tasks) {
                     .setTitle("Bỏ đánh dấu hoàn thành?")
                     .setMessage(
                         "Sẽ trừ lại ${task.coinsEarned} xu và ${task.expEarned} EXP đã nhận." +
-                            if (task.repeat.days > 0) "\nViệc lặp kế tiếp (nếu chưa làm) cũng bị xóa." else ""
+                                if (task.repeat.days > 0) "\nViệc lặp kế tiếp (nếu chưa làm) cũng bị xóa." else ""
                     )
                     .setNegativeButton("Hủy") { _, _ -> adapter.notifyItemChanged(adapter.currentList.indexOf(task)) }
                     .setOnCancelListener { adapter.notifyItemChanged(adapter.currentList.indexOf(task)) }

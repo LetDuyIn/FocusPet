@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /** Tạo database và repository một lần cho cả app (DI thủ công, không cần Hilt). */
 class FocusPetApp : Application() {
-    val repository: GameRepository by lazy { GameRepository(AppDatabase.get(this)) }
+    val repository: GameRepository by lazy { GameRepository(AppDatabase.get(this), this) }
 
     /** Phạm vi coroutine sống cùng app, dùng để giữ widget luôn khớp với dữ liệu. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

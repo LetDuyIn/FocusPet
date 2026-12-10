@@ -83,7 +83,7 @@ object Reminders {
 class PetReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repo = (applicationContext as FocusPetApp).repository
-        val pet = repo.currentPet()
+        val pet = repo.currentPetOrNull() ?: return Result.success()
         val overdue = repo.overdueCount()
         val text = when (GameRules.mood(pet)) {
             Mood.ANGRY -> "${pet.name} giận dỗi rồi vì bị bỏ đói! Vào cho ăn để làm lành nhé 😾"

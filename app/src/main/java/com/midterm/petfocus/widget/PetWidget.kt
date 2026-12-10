@@ -59,7 +59,7 @@ class PetWidget : AppWidgetProvider() {
         /** Đọc dữ liệu mới nhất (có tính chỉ số giảm theo thời gian) rồi vẽ lại mọi widget. */
         suspend fun refresh(context: Context) {
             val repo = (context.applicationContext as FocusPetApp).repository
-            render(context, repo.currentPet(), repo.pendingTaskCount())
+            val pet = repo.currentPetOrNull() ?: return; render(context, pet, repo.pendingTaskCount())
         }
 
         /** Vẽ lại tất cả widget đang đặt trên màn hình chính. Không có widget nào thì bỏ qua. */

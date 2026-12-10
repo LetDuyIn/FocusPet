@@ -6,6 +6,7 @@ import android.text.InputFilter
 import android.view.View
 import android.widget.EditText
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -16,19 +17,20 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.midterm.petfocus.data.PetState
 import com.midterm.petfocus.databinding.FragmentPetBinding
-import androidx.core.view.isVisible
 import com.midterm.petfocus.logic.GameRules
 import com.midterm.petfocus.logic.GrowthStage
 import com.midterm.petfocus.logic.Mood
 import com.midterm.petfocus.logic.PetAction
 import com.midterm.petfocus.ui.RewardFx
 import com.midterm.petfocus.ui.art.ArtIcons
-import com.midterm.petfocus.widget.PetWidget
 import com.midterm.petfocus.ui.pet.PetReaction
 import com.midterm.petfocus.ui.pet.PetViewModel
 import com.midterm.petfocus.ui.pet.ShopSheet
+import com.midterm.petfocus.ui.user.UserSheet
+import com.midterm.petfocus.widget.PetWidget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class PetFragment : Fragment(R.layout.fragment_pet) {
@@ -57,6 +59,11 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
         )
         actionButtons.forEach { (action, btn) -> btn.setOnClickListener { vm.act(action) } }
 
+        b.tvCurrentUser.setOnClickListener {
+            if (parentFragmentManager.findFragmentByTag(UserSheet.TAG) == null) {
+                UserSheet(required = false).show(parentFragmentManager, UserSheet.TAG)
+            }
+        }
         b.tvPetLevel.setOnLongClickListener { showRenameDialog(); true }
         b.cardPetStage.setOnClickListener { vm.act(PetAction.CUDDLE) }
         b.btnAddWidget.setOnClickListener {
@@ -74,7 +81,9 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { vm.pet.collect { it?.let(::render) } }
+                launch {
+                    combine(vm.pet, vm.currentUser) { p, _ -> p }.collect { it?.let(::render) }
+                }
                 launch { vm.reactions.collect(::showReaction) }
                 launch {
                     vm.backgroundColor.collect { hex ->
@@ -105,6 +114,8 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
 
     private fun render(p: PetState) {
         val b = binding ?: return
+        val username = vm.currentUser.value?.username ?: "Tài khoản"
+        b.tvCurrentUser.text = "🐾 $username ▾"
         b.tvPetLevel.text = "Level ${p.level} • ${p.name} 🐱"
         renderGrowth(b, p)
         playRewardEffects(b, p)
@@ -159,13 +170,13 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
     /**
      * So với lần hiển thị trước: xu thay đổi thì đếm số và hiện "+N 🪙" bay lên,
      * EXP tăng thì hiện "+N EXP", lên cấp thì mèo nảy lên.
-     * Lần đầu mở màn hình chỉ hiện số, không chạy hiệu ứng.
+     * Lần đầu mở màn hình hoặc vừa đổi tài khoản chỉ hiện số, không chạy hiệu ứng.
      */
     private fun playRewardEffects(b: FragmentPetBinding, p: PetState) {
         val prev = lastShown
         lastShown = p
         val coinText = { c: Int -> "🪙 $c Xu 🛒" }
-        if (prev == null) { b.tvCoins.text = coinText(p.coins); return }
+        if (prev == null || prev.userId != p.userId) { b.tvCoins.text = coinText(p.coins); return }
 
         val coinDelta = p.coins - prev.coins
         RewardFx.countTo(b.tvCoins, prev.coins, p.coins, coinText)

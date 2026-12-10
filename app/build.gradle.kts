@@ -1,9 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.legacy.kapt)
+    id("com.google.gms.google-services") version "4.4.2"
     alias(libs.plugins.ksp)
 }
-
 android {
     namespace = "com.midterm.petfocus"
     compileSdk {
@@ -67,5 +66,10 @@ dependencies {
 
     // 5. WorkManager: chạy nền định kỳ để gửi thông báo nhắc nhở
     implementation("androidx.work:work-runtime-ktx:2.11.2")
-    kapt("androidx.room:room-compiler:$roomVersion")
+
+    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+
 }

@@ -4,9 +4,6 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.text.InputFilter
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,12 +20,13 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.midterm.petfocus.logic.GameRules
 import com.midterm.petfocus.logic.Quests
+import com.midterm.petfocus.reminder.Reminders
+import com.midterm.petfocus.ui.art.ArtIcons
 import com.midterm.petfocus.ui.focus.FocusMode
 import com.midterm.petfocus.ui.focus.FocusResult
 import com.midterm.petfocus.ui.focus.FocusViewModel
-import com.midterm.petfocus.reminder.Reminders
-import com.midterm.petfocus.ui.art.ArtIcons
 import com.midterm.petfocus.ui.pet.PetViewModel
+import com.midterm.petfocus.ui.user.UserSheet
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -94,7 +92,23 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        if (savedInstanceState == null) showOnboardingIfNeeded()
+        // Kiểm tra đăng nhập / khôi phục tài khoản cũ, sau đó điểm danh & xin quyền thông báo
+        lifecycleScope.launch {
+            val repo = (application as FocusPetApp).repository
+            repo.restoreLegacyUserIfNeeded()
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                repo.currentUserId.collect { uid ->
+                    if (uid <= 0L && supportFragmentManager.findFragmentByTag(UserSheet.TAG) == null) {
+                        UserSheet(required = true).show(supportFragmentManager, UserSheet.TAG)
+                    } else if (uid > 0L) {
+                        checkInIfNeeded()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Reminders.canNotify(this@MainActivity)) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+            }
+        }
 
         // Hiện kết quả phiên tập trung dù đang ở tab nào
         lifecycleScope.launch {
@@ -110,41 +124,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Bạn có thể bật thông báo sau trong Cài đặt.", Toast.LENGTH_SHORT).show()
             }
         }
-
-    /** Lần đầu mở app: chào mừng, đặt tên mèo, rồi xin quyền gửi thông báo nhắc nhở. */
-    private fun showOnboardingIfNeeded() {
-        val prefs = getSharedPreferences("app", MODE_PRIVATE)
-        if (prefs.getBoolean("onboarded", false)) return
-
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val input = EditText(this).apply {
-            hint = "Ví dụ: Mimi"
-            setText("Mimi")
-            setSelection(text.length)
-            filters = arrayOf(InputFilter.LengthFilter(20))
-        }
-        val container = FrameLayout(this).apply {
-            setPadding(pad, 0, pad, 0)
-            addView(input)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(ArtIcons.art(this, "Chào mừng đến FocusPet! 🐾"))
-            .setMessage(
-                "Làm xong việc và tập trung không dùng điện thoại để kiếm xu, nuôi mèo lớn lên.\n\n" +
-                    "Hãy đặt tên cho bé mèo của bạn:"
-            )
-            .setView(container)
-            .setCancelable(false)
-            .setPositiveButton("Bắt đầu") { _, _ ->
-                petVm.rename(input.text.toString().ifBlank { "Mimi" })
-                prefs.edit().putBoolean("onboarded", true).apply()
-                checkInIfNeeded()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Reminders.canNotify(this)) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            .show()
-    }
 
     private fun showFocusResult(result: FocusResult) {
         focusVm.consumeResult()
@@ -177,12 +156,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         focusVm.onAppShown()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Lần đầu mở app thì đợi xong màn chào rồi mới điểm danh
-        if (getSharedPreferences("app", MODE_PRIVATE).getBoolean("onboarded", false)) checkInIfNeeded()
     }
 
     /** Điểm danh mỗi ngày một lần khi mở app; điểm danh liên tiếp thì thưởng tăng dần. */

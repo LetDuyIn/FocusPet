@@ -2,9 +2,10 @@ package com.midterm.petfocus.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** Độ khó của công việc quyết định phần thưởng. */
 enum class Difficulty(val label: String, val coins: Int, val exp: Int) {
     EASY("Dễ", 10, 15),
     MEDIUM("Vừa", 25, 40),
@@ -13,17 +14,39 @@ enum class Difficulty(val label: String, val coins: Int, val exp: Int) {
 
 enum class SessionStatus { COMPLETED, FAILED, CANCELLED }
 
-/** Việc lặp lại: làm xong thì tự tạo việc mới cho ngày/tuần kế tiếp. */
 enum class Repeat(val label: String, val days: Int) {
     NONE("Không lặp", 0),
     DAILY("Hằng ngày", 1),
     WEEKLY("Hằng tuần", 7)
 }
 
-/** Trạng thái thú cưng và ví xu. Bảng này luôn chỉ có 1 dòng (id = 1). */
-@Entity(tableName = "pet")
+/** Tài khoản người dùng (liên kết Firebase qua firebaseUid, giữ id cục bộ cho 6 bảng con). */
+@Entity(
+    tableName = "users",
+    indices = [Index(value = ["username"], unique = true)]
+)
+data class User(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val username: String,
+    @ColumnInfo(defaultValue = "") val password: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val firebaseUid: String? = null
+)
+
+/** Trạng thái thú cưng và ví xu của từng user (quan hệ 1-1 qua userId). */
+@Entity(
+    tableName = "pet",
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class PetState(
-    @PrimaryKey val id: Int = 1,
+    @PrimaryKey val userId: Long,
     val name: String = "Mimi",
     val level: Int = 1,
     val exp: Int = 0,
@@ -39,12 +62,23 @@ data class PetState(
     val lastSleepAt: Long = 0
 )
 
-@Entity(tableName = "tasks")
+@Entity(
+    tableName = "tasks",
+    indices = [Index("userId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class Task(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long = 0,
     val title: String,
     val difficulty: Difficulty = Difficulty.MEDIUM,
-    /** Ngày hạn chót (mốc 0h của ngày đó), null nếu không có hạn. */
     val dueDate: Long? = null,
     val isDone: Boolean = false,
     val completedAt: Long? = null,
@@ -52,41 +86,83 @@ data class Task(
     val expEarned: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "NONE") val repeat: Repeat = Repeat.NONE,
-    /** Id của việc lặp lại đã sinh ra việc này (để bỏ tick thì xóa luôn việc kế tiếp). */
     val parentId: Long? = null
 )
 
-/**
- * Thưởng hằng ngày đã nhận: nhiệm vụ trong ngày, rương hoàn thành cả 3 nhiệm vụ, điểm danh.
- * Khóa chính gồm ngày + mã nhiệm vụ nên mỗi thưởng chỉ nhận được một lần mỗi ngày.
- */
-@Entity(tableName = "daily_claims", primaryKeys = ["dayStart", "questId"])
+@Entity(
+    tableName = "daily_claims",
+    primaryKeys = ["userId", "dayStart", "questId"],
+    indices = [Index("userId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class DailyClaim(
-    /** Mốc 0h của ngày nhận thưởng. */
+    val userId: Long,
     val dayStart: Long,
-    /** Tên enum Quest, hoặc "CHECK_IN" / "ALL_DONE". */
     val questId: String,
     val coins: Int,
     val claimedAt: Long
 )
 
-/** Huy hiệu đã nhận thưởng, để mỗi huy hiệu chỉ nhận xu một lần. */
-@Entity(tableName = "badge_claims")
+@Entity(
+    tableName = "badge_claims",
+    primaryKeys = ["userId", "badgeId"],
+    indices = [Index("userId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class BadgeClaim(
-    @PrimaryKey val badgeId: String,
+    val userId: Long,
+    val badgeId: String,
     val claimedAt: Long
 )
 
-/** Vật phẩm đã mua và giữ lâu dài (hiện tại là phông nền cho pet). */
-@Entity(tableName = "owned_items")
+@Entity(
+    tableName = "owned_items",
+    primaryKeys = ["userId", "itemId"],
+    indices = [Index("userId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class OwnedItem(
-    @PrimaryKey val itemId: String,
+    val userId: Long,
+    val itemId: String,
     val equipped: Boolean = false
 )
 
-@Entity(tableName = "focus_sessions")
+@Entity(
+    tableName = "focus_sessions",
+    indices = [Index("userId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 data class FocusSession(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long = 0,
     val startTime: Long,
     val endTime: Long,
     val plannedMinutes: Int,
