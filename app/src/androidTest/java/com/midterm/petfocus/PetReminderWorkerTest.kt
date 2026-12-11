@@ -34,7 +34,22 @@ class PetReminderWorkerTest {
 
     @Before fun setUp() {
         notifications.cancelAll()
+        // Bắt đầu từ database trống: việc quá hạn còn sót lại cũng sinh ra nhắc nhở
+        AppDatabase.get(context).clearAllTables()
         context.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().clear().commit()
+        // Tắt giờ yên lặng để test không phụ thuộc giờ chạy
+        (context.applicationContext as FocusPetApp).settings.apply {
+            remindersEnabled = true
+            quietStart = -1
+            quietEnd = -1
+        }
+    }
+
+    @Test fun tatNhacNho_thiKhongGui() {
+        (context.applicationContext as FocusPetApp).settings.remindersEnabled = false
+        setPet(PetState(hunger = 5f, lastUpdated = System.currentTimeMillis()))
+        runWorker()
+        assertFalse(hasReminder())
     }
 
     private fun setPet(pet: PetState) = runBlocking { AppDatabase.get(context).petDao().upsert(pet) }

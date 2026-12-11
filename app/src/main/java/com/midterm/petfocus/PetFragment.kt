@@ -77,6 +77,9 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
         }
 
         b.tvPetLevel.setOnLongClickListener { showRenameDialog(); true }
+        b.btnSettings.setOnClickListener {
+            startActivity(android.content.Intent(requireContext(), SettingsActivity::class.java))
+        }
         b.cardPetStage.setOnClickListener { vm.act(PetAction.CUDDLE) }
         b.btnAddWidget.setOnClickListener {
             if (!PetWidget.requestPin(requireContext())) {
@@ -141,7 +144,7 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
         b.tvExp.text = "⭐ ${p.exp}/$need EXP"
 
         if (reactionJob?.isActive != true) {
-            b.tvPetDialogue.text = GameRules.dialogue(p)
+            b.tvPetDialogue.text = GameRules.dialogue(p, (requireActivity().application as FocusPetApp).settings.ownerName)
             playAnim(animForMood(GameRules.mood(p)))
         }
         renderButtons(p)

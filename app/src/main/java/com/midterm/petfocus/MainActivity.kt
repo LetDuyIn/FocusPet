@@ -148,13 +148,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFocusResult(result: FocusResult) {
         focusVm.consumeResult()
+        if (result !is FocusResult.Failed) vibrateIfEnabled()
         val dialog = MaterialAlertDialogBuilder(this)
         when (result) {
             is FocusResult.Completed -> {
                 val r = result.reward
                 var msg = "Bạn đã tập trung ${result.minutes} phút.\n+${r.coins} 🪙 • +${r.exp} EXP ⭐"
                 if (r.levelsGained > 0) msg += "\n🎉 Thú cưng đã lên cấp!"
-                val longBreak = result.breakMinutes >= GameRules.LONG_BREAK_MINUTES
+                val longBreak = result.longBreak
                 msg += if (longBreak) "\n\nĐã xong 4 phiên, nghỉ dài ${result.breakMinutes} phút nhé!"
                 else "\n\nNghỉ ngắn ${result.breakMinutes} phút rồi học tiếp?"
                 dialog.setTitle(ArtIcons.art(this, "Tuyệt vời! 🎉"))
@@ -172,6 +173,17 @@ class MainActivity : AppCompatActivity() {
         }
         dialog.show()
         petVm.refresh()
+    }
+
+    /** Rung nhẹ khi hết phiên hoặc hết giờ nghỉ (tắt được trong Cài đặt). */
+    private fun vibrateIfEnabled() {
+        if (!(application as FocusPetApp).settings.vibrateOnFinish) return
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+        }
+        vibrator?.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 260), -1))
     }
 
     override fun onStart() {
