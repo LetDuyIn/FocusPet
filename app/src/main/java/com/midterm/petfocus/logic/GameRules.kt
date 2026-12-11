@@ -64,9 +64,21 @@ object GameRules {
     const val BREAK_HAPPINESS = 5f
 
     /** Sau mỗi 4 phiên hoàn thành trong ngày thì được nghỉ dài, còn lại nghỉ ngắn. */
-    fun breakMinutesAfter(completedToday: Int): Int =
-        if (completedToday > 0 && completedToday % SESSIONS_BEFORE_LONG_BREAK == 0) LONG_BREAK_MINUTES
-        else SHORT_BREAK_MINUTES
+    fun breakMinutesAfter(
+        completedToday: Int,
+        shortBreak: Int = SHORT_BREAK_MINUTES,
+        longBreak: Int = LONG_BREAK_MINUTES
+    ): Int = if (isLongBreak(completedToday)) longBreak else shortBreak
+
+    fun isLongBreak(completedToday: Int): Boolean =
+        completedToday > 0 && completedToday % SESSIONS_BEFORE_LONG_BREAK == 0
+
+    /** Giờ [hour] có nằm trong khoảng yên lặng [start, end) không; khoảng có thể vắt qua nửa đêm. start < 0 = tắt. */
+    fun inQuietHours(hour: Int, start: Int, end: Int): Boolean = when {
+        start < 0 || start == end -> false
+        start < end -> hour in start until end
+        else -> hour >= start || hour < end
+    }
 
     fun expToNext(level: Int) = 100 * level
 
@@ -201,8 +213,8 @@ object GameRules {
         )
     }
 
-    fun actionMessage(p: PetState, action: PetAction): String = when (action) {
-        PetAction.FEED -> "Ngon quá! Cảm ơn Sen 🍣"
+    fun actionMessage(p: PetState, action: PetAction, owner: String = "Sen"): String = when (action) {
+        PetAction.FEED -> "Ngon quá! Cảm ơn $owner 🍣"
         PetAction.CUDDLE -> "Rừ rừ... ${p.name} thích được nựng 💕"
         PetAction.CLEAN -> "Hừm, ướt hết rồi... nhưng thơm phức! 🛁"
         PetAction.SLEEP -> "Zzz... ${p.name} ngủ một giấc ngon lành 😴"
@@ -218,13 +230,13 @@ object GameRules {
         else -> Mood.NORMAL
     }
 
-    fun dialogue(p: PetState): String = when (mood(p)) {
+    fun dialogue(p: PetState, owner: String = "Sen"): String = when (mood(p)) {
         Mood.ANGRY -> "Hứ! Bỏ đói ${p.name} lâu thế! Không chơi nữa 😾 (chỉ nhận nửa EXP tới khi được cho ăn)"
         Mood.SLEEPY -> "Buồn ngủ quá... cho ${p.name} ngủ một chút nha 😪"
-        Mood.HUNGRY -> "Sen ơi, đói quá... cho ăn đi mà 🥺"
-        Mood.SAD -> "${p.name} buồn... Sen nựng ${p.name} với 😿"
+        Mood.HUNGRY -> "$owner ơi, đói quá... cho ăn đi mà 🥺"
+        Mood.SAD -> "${p.name} buồn... $owner nựng ${p.name} với 😿"
         Mood.DIRTY -> "Lông bết hết rồi, tắm cho ${p.name} đi!"
-        Mood.HAPPY -> "Meow! Hôm nay Sen làm bài tập chưa? 😺"
+        Mood.HAPPY -> "Meow! Hôm nay $owner làm bài tập chưa? 😺"
         Mood.NORMAL -> "Làm xong việc để kiếm xu nuôi ${p.name} nhé!"
     }
 

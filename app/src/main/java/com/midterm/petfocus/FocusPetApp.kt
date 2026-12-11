@@ -2,6 +2,7 @@ package com.midterm.petfocus
 
 import android.app.Application
 import com.midterm.petfocus.data.AppDatabase
+import com.midterm.petfocus.data.AppSettings
 import com.midterm.petfocus.data.GameRepository
 import com.midterm.petfocus.reminder.Reminders
 import com.midterm.petfocus.widget.PetWidget
@@ -14,13 +15,15 @@ import kotlinx.coroutines.launch
 
 /** Tạo database và repository một lần cho cả app (DI thủ công, không cần Hilt). */
 class FocusPetApp : Application() {
-    val repository: GameRepository by lazy { GameRepository(AppDatabase.get(this)) }
+    val settings: AppSettings by lazy { AppSettings(this) }
+    val repository: GameRepository by lazy { GameRepository(AppDatabase.get(this)) { settings.ownerName } }
 
     /** Phạm vi coroutine sống cùng app, dùng để giữ widget luôn khớp với dữ liệu. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
+        settings.applyTheme()
         Reminders.createChannel(this)
         Reminders.schedule(this)
 

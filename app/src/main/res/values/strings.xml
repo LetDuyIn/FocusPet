@@ -79,4 +79,9 @@
     <string name="repeat_none">Không</string>
     <string name="repeat_daily">Hằng ngày</string>
     <string name="repeat_weekly">Hằng tuần</string>
+
+    <!-- Cài đặt -->
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_open">Mở cài đặt</string>
+    <string name="back">Quay lại</string>
 </resources>

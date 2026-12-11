@@ -54,6 +54,10 @@ object Reminders {
 
     fun notifyIfDue(context: Context, title: String, text: String, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val settings = (context.applicationContext as FocusPetApp).settings
+        if (!settings.remindersEnabled) return
+        val hour = java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
+        if (GameRules.inQuietHours(hour, settings.quietStart, settings.quietEnd)) return
         if (now - prefs.getLong(KEY_LAST, 0) < MIN_GAP_MS) return
         if (!canNotify(context)) return
 
@@ -85,13 +89,19 @@ class PetReminderWorker(context: Context, params: WorkerParameters) : CoroutineW
         val repo = (applicationContext as FocusPetApp).repository
         val pet = repo.currentPet()
         val overdue = repo.overdueCount()
+        val settings = (applicationContext as FocusPetApp).settings
+        val dueToday = if (settings.dueReminder) repo.dueTodayCount() else 0
         val text = when (GameRules.mood(pet)) {
             Mood.ANGRY -> "${pet.name} giận dỗi rồi vì bị bỏ đói! Vào cho ăn để làm lành nhé 😾"
-            Mood.HUNGRY -> "${pet.name} đói lắm rồi, vào cho ăn đi Sen ơi 🍣"
+            Mood.HUNGRY -> "${pet.name} đói lắm rồi, vào cho ăn đi ${settings.ownerName} ơi 🍣"
             Mood.SAD -> "${pet.name} đang buồn, vào nựng một chút nhé 😿"
             Mood.SLEEPY -> "${pet.name} mệt rồi, cho ${pet.name} đi ngủ nha 😴"
             Mood.DIRTY -> "${pet.name} bẩn quá, tắm cho ${pet.name} đi 🛁"
-            else -> if (overdue > 0) "Bạn có $overdue việc đã quá hạn. Làm xong để kiếm xu nhé!" else null
+            else -> when {
+                overdue > 0 -> "Bạn có $overdue việc đã quá hạn. Làm xong để kiếm xu nhé!"
+                dueToday > 0 -> "Hôm nay còn $dueToday việc đến hạn. Làm sớm cho nhẹ đầu nhé!"
+                else -> null
+            }
         }
         if (text != null) Reminders.notifyIfDue(applicationContext, "FocusPet", ArtIcons.plain(text))
         // Chỉ số mèo giảm theo thời gian nên widget cũng cần vẽ lại định kỳ

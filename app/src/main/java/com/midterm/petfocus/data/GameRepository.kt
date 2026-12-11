@@ -1,6 +1,8 @@
 package com.midterm.petfocus.data
 
 import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.midterm.petfocus.logic.Badge
 import com.midterm.petfocus.logic.DayCounts
 import com.midterm.petfocus.logic.Quest
@@ -27,7 +29,11 @@ sealed class ActionResult {
  * Nơi duy nhất ghi dữ liệu. Mọi thay đổi xu/EXP/chỉ số đều chạy trong transaction
  * và luôn trừ chỉ số theo thời gian (decay) trước khi cộng/trừ để không bị lệch.
  */
-class GameRepository(private val db: AppDatabase) {
+class GameRepository(
+    private val db: AppDatabase,
+    /** Cách mèo gọi người chơi, lấy từ Cài đặt. */
+    private val ownerName: () -> String = { AppSettings.DEFAULT_OWNER }
+) {
     private val petDao = db.petDao()
     private val taskDao = db.taskDao()
     private val focusDao = db.focusDao()
@@ -61,7 +67,7 @@ class GameRepository(private val db: AppDatabase) {
         val acted = GameRules.applyAction(pet, action, now).let { it.copy(coins = it.coins - action.cost) }
         val (leveled, gained) = GameRules.addExp(acted, action.exp)
         petDao.upsert(leveled)
-        ActionResult.Success(GameRules.actionMessage(leveled, action), gained)
+        ActionResult.Success(GameRules.actionMessage(leveled, action, ownerName()), gained)
     }
 
     private suspend fun grant(coins: Int, exp: Int, happinessDelta: Float = 0f): Reward {
@@ -246,6 +252,12 @@ class GameRepository(private val db: AppDatabase) {
     }
 
     suspend fun overdueCount(): Int = taskDao.countOverdue(now())
+
+    /** Số việc chưa xong có hạn đúng hôm nay. */
+    suspend fun dueTodayCount(): Int = taskDao.countDueOn(GameRules.startOfDay(now()))
+
+    /** Xóa toàn bộ dữ liệu chơi (pet, việc, phiên, đồ đã mua...) để chơi lại từ đầu. */
+    suspend fun resetAll() = withContext(Dispatchers.IO) { db.clearAllTables() }
 
     suspend fun pendingTaskCount(): Int = taskDao.countPending()
 

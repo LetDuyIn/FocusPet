@@ -55,8 +55,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        const val NAME = "petfocus.db"
+        const val VERSION = 4
+
+        /** Đóng database (trước khi ghi đè file khi khôi phục bản sao lưu). */
+        fun closeInstance() = synchronized(this) {
+            instance?.close()
+            instance = null
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "petfocus.db")
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }

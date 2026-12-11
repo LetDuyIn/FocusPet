@@ -218,6 +218,38 @@ class GameRulesTest {
         assertEquals(5, GameRules.breakMinutesAfter(0))
     }
 
+    @Test fun breakMinutes_theoCaiDat() {
+        assertEquals(3, GameRules.breakMinutesAfter(1, shortBreak = 3, longBreak = 30))
+        assertEquals(30, GameRules.breakMinutesAfter(4, shortBreak = 3, longBreak = 30))
+        assertTrue(GameRules.isLongBreak(8))
+        assertFalse(GameRules.isLongBreak(0))
+    }
+
+    // ---------- Giờ yên lặng ----------
+
+    @Test fun quietHours_vatQuaNuaDem() {
+        assertTrue(GameRules.inQuietHours(23, 22, 7))
+        assertTrue(GameRules.inQuietHours(0, 22, 7))
+        assertTrue(GameRules.inQuietHours(6, 22, 7))
+        assertFalse(GameRules.inQuietHours(7, 22, 7))
+        assertFalse(GameRules.inQuietHours(12, 22, 7))
+    }
+
+    @Test fun quietHours_trongNgayVaTat() {
+        assertTrue(GameRules.inQuietHours(13, 12, 14))
+        assertFalse(GameRules.inQuietHours(14, 12, 14))
+        assertFalse(GameRules.inQuietHours(23, -1, -1))
+    }
+
+    // ---------- Lời thoại ----------
+
+    @Test fun dialogue_dungTenNguoiChoi() {
+        val hungry = pet { copy(hunger = 10f) }
+        assertTrue(GameRules.dialogue(hungry, "Tùng").startsWith("Tùng ơi"))
+        assertTrue(GameRules.dialogue(hungry).startsWith("Sen ơi"))
+        assertTrue(GameRules.actionMessage(pet(), PetAction.FEED, "Mai").contains("Mai"))
+    }
+
     // ---------- Tâm trạng ----------
 
     @Test fun mood_uuTienBuonNguTruoc() {
