@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chiều cao một dòng kẻ trong sổ việc -->
+    <dimen name="notebook_line">52dp</dimen>
+    <!-- Vị trí đường lề đỏ -->
+    <dimen name="notebook_margin">44dp</dimen>
+</resources>

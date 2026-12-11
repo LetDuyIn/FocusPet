@@ -14,7 +14,9 @@ data class StatsSnapshot(
     val failedSessions: Int,
     val tasksDone: Int,
     val level: Int,
-    val last7Days: List<DayStat>
+    val last7Days: List<DayStat>,
+    /** Các ngày (đầu ngày) có làm việc hoặc tập trung, để đóng dấu lên lịch. */
+    val activeDays: Set<Long> = emptySet()
 )
 
 /** Huy hiệu mở khóa theo số liệu; mở khóa xong bấm "Nhận" để lấy [rewardCoins] xu (một lần). */
@@ -50,6 +52,7 @@ object StatsCalculator {
             .map { GameRules.startOfDay(it) }
             .toSortedSet()
         return StatsSnapshot(
+            activeDays = activeDays,
             streak = currentStreak(activeDays, now),
             bestStreak = bestStreak(activeDays),
             totalFocusMinutes = sessions.sumOf { it.actualMinutes },

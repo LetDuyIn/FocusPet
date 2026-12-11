@@ -14,11 +14,14 @@ import com.midterm.petfocus.databinding.ItemBadgeBinding
 import com.midterm.petfocus.databinding.ItemQuestBinding
 import com.midterm.petfocus.logic.QuestProgress
 import com.midterm.petfocus.logic.Quests
-import com.midterm.petfocus.databinding.ItemStatBinding
 import com.midterm.petfocus.logic.Badge
 import com.midterm.petfocus.logic.StatsSnapshot
 import com.midterm.petfocus.ui.RewardFx
 import com.midterm.petfocus.ui.art.ArtIcons
+import com.midterm.petfocus.ui.art.Ink
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -34,7 +37,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
             viewLifecycleOwner.lifecycleScope.launch {
                 repo.claimAllDoneBonus()?.let {
                     RewardFx.floatText(btn, "+${it.coins} 🪙")
-                    Snackbar.make(b.root, ArtIcons.art(requireContext(), "🎉 Hoàn thành cả 3 nhiệm vụ! +${it.coins} 🪙")!!, Snackbar.LENGTH_SHORT).show()
+                    Snackbar.make(b.root, ArtIcons.art(requireContext(), "Mở rương: +${it.coins} 🪙")!!, Snackbar.LENGTH_SHORT).show()
                 }
             }
         }
@@ -56,7 +59,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
 
     private fun renderQuests(b: FragmentStatsBinding, quests: List<QuestProgress>, bonusClaimed: Boolean) {
         val claimedCount = quests.count { it.claimed }
-        b.tvQuestsTitle.text = "Nhiệm vụ hôm nay 📋 ($claimedCount/${quests.size})"
+        b.tvQuestsTitle.text = "Việc nhỏ hôm nay · $claimedCount/${quests.size}"
         b.layoutQuests.removeAllViews()
         quests.forEach { qp ->
             val q = qp.quest
@@ -65,13 +68,13 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
             item.tvTitle.text = q.title
             item.progress.max = q.target
             item.progress.progress = qp.progress
-            item.tvProgress.text = "${qp.progress}/${q.target} • +${q.rewardCoins} 🪙 +${Quests.QUEST_EXP} EXP"
-            item.btnClaim.text = when {
-                qp.claimed -> "Đã nhận ✔️"
-                qp.done -> "Nhận"
-                else -> "Chưa xong"
+            item.tvProgress.text = when {
+                qp.claimed -> "Đã nhận +${q.rewardCoins} 🪙"
+                else -> "${qp.progress}/${q.target} · thưởng ${q.rewardCoins} 🪙 và ${Quests.QUEST_EXP} EXP"
             }
-            item.btnClaim.isEnabled = qp.done && !qp.claimed
+            // Chỉ hiện nút khi đã làm đủ và chưa nhận
+            item.btnClaim.isVisible = qp.done && !qp.claimed
+            item.btnClaim.text = "Nhận"
             item.btnClaim.setOnClickListener { btn ->
                 btn.isEnabled = false
                 viewLifecycleOwner.lifecycleScope.launch {
@@ -83,31 +86,32 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         }
         val allClaimed = claimedCount == quests.size
         b.btnAllDone.text = when {
-            bonusClaimed -> "🎉 Đã nhận rương hôm nay, mai quay lại nhé!"
-            allClaimed -> "🎉 Mở rương thưởng: +${Quests.ALL_DONE_BONUS} 🪙"
-            else -> "🔒 Nhận đủ 3 nhiệm vụ để mở rương +${Quests.ALL_DONE_BONUS} 🪙"
+            bonusClaimed -> "Đã mở rương hôm nay"
+            allClaimed -> "Mở rương: +${Quests.ALL_DONE_BONUS} 🪙"
+            else -> "🔒 Xong cả 3 việc để mở rương +${Quests.ALL_DONE_BONUS} 🪙"
         }
         b.btnAllDone.isEnabled = allClaimed && !bonusClaimed
     }
 
     private fun render(b: FragmentStatsBinding, s: StatsSnapshot, claimed: Set<String>) {
-        setStat(b.statStreak, "🔥 ${s.streak}", "Chuỗi ngày (kỷ lục ${s.bestStreak})")
-        setStat(b.statMinutes, formatMinutes(s.totalFocusMinutes), "Tổng thời gian tập trung")
-        setStat(b.statTasks, "✅ ${s.tasksDone}", "Công việc đã xong")
+        b.tvStreakBig.text = "${s.streak}"
+        b.tvStatsSubtitle.text = when {
+            s.streak == 0 -> "Làm một việc hôm nay để bắt đầu chuỗi"
+            else -> "kỷ lục ${s.bestStreak} · " + SimpleDateFormat("'tháng' M", Locale.forLanguageTag("vi")).format(Date())
+        }
+        b.calendarPaws.activeDays = s.activeDays
+
         val rate = if (s.focusSessions + s.failedSessions == 0) 0
         else s.focusSessions * 100 / (s.focusSessions + s.failedSessions)
-        setStat(b.statSessions, "⏱️ ${s.focusSessions}", "Phiên thành công ($rate%)")
+        b.tvTotals.text = "📚 ${formatMinutes(s.totalFocusMinutes)} tập trung   ✅ ${s.tasksDone} việc xong   ⏱️ ${s.focusSessions} phiên ($rate%)"
 
         b.chartFocus.days = s.last7Days
 
-        b.tvStatsSubtitle.text = when {
-            s.streak == 0 -> "Hôm nay hãy làm một việc hoặc một phiên tập trung để bắt đầu chuỗi!"
-            else -> "Bạn đang giữ chuỗi ${s.streak} ngày, cố lên! 💪"
-        }
-
         val unlocked = Badge.entries.count { it.unlocked(s) }
-        b.tvBadgesTitle.text = "Huy hiệu ($unlocked/${Badge.entries.size})"
+        b.tvBadgesTitle.text = "Bộ tem · $unlocked/${Badge.entries.size}"
         b.layoutBadges.removeAllViews()
+        val ctx = requireContext()
+        val tiles = listOf(R.color.tile_peach, R.color.tile_mint, R.color.tile_lilac, R.color.tile_sky)
         // Thứ tự: chờ nhận thưởng → đã nhận → chưa mở khóa
         Badge.entries.sortedBy {
             when {
@@ -115,18 +119,29 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
                 it.unlocked(s) -> 1
                 else -> 2
             }
-        }.forEach { badge ->
-            val item = ItemBadgeBinding.inflate(LayoutInflater.from(requireContext()), b.layoutBadges, false)
+        }.forEachIndexed { i, badge ->
+            val item = ItemBadgeBinding.inflate(LayoutInflater.from(ctx), b.layoutBadges, false)
             val ok = badge.unlocked(s)
             val isClaimed = badge.name in claimed
             item.tvEmoji.text = if (ok) badge.emoji else "🔒"
             item.tvTitle.text = badge.title
-            item.tvDesc.text = "${badge.description} • +${badge.rewardCoins} 🪙"
-            item.tvState.text = if (isClaimed) "✔️" else ""
+            item.tvTitle.setTextColor(Ink.color(ctx, if (ok) R.color.text_primary else R.color.text_secondary))
+            // Tem đã có: tô màu, dán nghiêng; chưa có: khung nét đứt trống
+            item.stamp.background = if (ok) {
+                Ink.box(ctx, Ink.color(ctx, tiles[badge.ordinal % tiles.size]), radiusDp = 4f, shadowDp = 0f, dashed = true)
+            } else {
+                Ink.box(ctx, android.graphics.Color.TRANSPARENT, radiusDp = 4f, shadowDp = 0f, dashed = true,
+                    stroke = Ink.color(ctx, R.color.stamp_empty))
+            }
+            item.stamp.rotation = if (ok) ((badge.ordinal * 7) % 11 - 5).toFloat() else 0f
+            item.stamp.setOnClickListener {
+                Snackbar.make(b.root, ArtIcons.art(ctx, "${badge.title}: ${badge.description} · thưởng ${badge.rewardCoins} 🪙")!!, Snackbar.LENGTH_SHORT).show()
+            }
+            item.tvState.text = if (isClaimed) "đã nhận ${badge.rewardCoins} 🪙" else ""
+            item.tvState.isVisible = isClaimed
             item.btnClaim.isVisible = ok && !isClaimed
             item.btnClaim.text = "Nhận ${badge.rewardCoins} 🪙"
             item.btnClaim.setOnClickListener { btn -> claim(b, badge, s, btn) }
-            item.root.alpha = if (ok) 1f else 0.5f
             b.layoutBadges.addView(item.root)
         }
     }
@@ -137,15 +152,10 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         viewLifecycleOwner.lifecycleScope.launch {
             val reward = repo.claimBadge(badge, s)
             if (reward != null) {
-                Snackbar.make(b.root, ArtIcons.art(requireContext(), "${badge.emoji} Đã nhận ${reward.coins} 🪙 từ huy hiệu “${badge.title}”")!!, Snackbar.LENGTH_SHORT).show()
+                Snackbar.make(b.root, ArtIcons.art(requireContext(), "${badge.emoji} Đã nhận ${reward.coins} 🪙 từ tem “${badge.title}”")!!, Snackbar.LENGTH_SHORT).show()
             }
         }
     }
 
-    private fun setStat(stat: ItemStatBinding, value: String, label: String) {
-        stat.tvValue.text = value
-        stat.tvLabel.text = label
-    }
-
-    private fun formatMinutes(min: Int) = if (min < 60) "📚 ${min}p" else "📚 ${min / 60}h${"%02d".format(min % 60)}"
+    private fun formatMinutes(min: Int) = if (min < 60) "${min}p" else "${min / 60}h${"%02d".format(min % 60)}"
 }

@@ -1,12 +1,21 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.PetFocus" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Màu chủ đạo cam đào: nút, ô chọn, nút hộp thoại đều dùng màu này; chữ trên nút màu trắng -->
-        <item name="colorPrimary">@color/peach</item>
-        <item name="colorOnPrimary">@color/white</item>
+        <!-- Màu nhấn cam, nền giấy; nút chính dùng viền mực và chữ viết tay -->
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/ink_on_accent</item>
         <item name="colorSecondary">@color/mint</item>
         <item name="colorOnSecondary">@color/white</item>
         <item name="android:colorBackground">@color/bg_cream</item>
+        <item name="colorSurface">@color/bg_cream</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSecondaryContainer">@color/nav_indicator</item>
+        <item name="colorSurfaceContainerLow">@color/surface_white</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_white</item>
+        <item name="colorOutline">@color/ink</item>
+        <item name="materialButtonStyle">@style/Widget.FocusPet.InkButton</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.FocusPet.Dialog</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.FocusPet.Button</item>
     </style>
 
     <style name="Theme.PetFocus" parent="Base.Theme.PetFocus" />
