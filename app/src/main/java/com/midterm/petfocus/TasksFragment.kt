@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -22,6 +23,7 @@ import com.midterm.petfocus.databinding.FragmentTasksBinding
 import com.midterm.petfocus.logic.GameRules
 import com.midterm.petfocus.ui.RewardFx
 import com.midterm.petfocus.ui.art.ArtIcons
+import com.midterm.petfocus.ui.tasks.NotebookLines
 import com.midterm.petfocus.ui.tasks.TaskAdapter
 import com.midterm.petfocus.ui.tasks.TaskFilter
 import com.midterm.petfocus.ui.tasks.TasksViewModel
@@ -64,6 +66,18 @@ class TasksFragment : Fragment(R.layout.fragment_tasks) {
             onDelete = { deleteWithUndo(it) }
         )
         b.rvTasks.adapter = adapter
+        val res = resources
+        b.rvTasks.addItemDecoration(
+            NotebookLines(
+                lineHeight = res.getDimensionPixelSize(R.dimen.notebook_line),
+                marginX = res.getDimension(R.dimen.notebook_margin),
+                lineColor = ContextCompat.getColor(requireContext(), R.color.paper_line),
+                marginColor = ContextCompat.getColor(requireContext(), R.color.paper_margin),
+                density = res.displayMetrics.density
+            )
+        )
+        b.tvTitleTasks.text = "Sổ việc · " +
+            SimpleDateFormat("EEEE", Locale.forLanguageTag("vi")).format(Date()).lowercase()
 
         // Vuốt sang trái/phải để xóa
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
