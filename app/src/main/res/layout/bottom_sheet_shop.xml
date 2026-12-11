@@ -19,19 +19,21 @@
             android:layout_weight="1"
             android:text="@string/bottom_sheet_shop_text"
             android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:fontFamily="@font/itim"
+            android:textSize="24sp" />
 
         <com.midterm.petfocus.ui.art.ArtTextView
             android:id="@+id/tv_shop_coins"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_coin_pill"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp"
+            android:fontFamily="@font/itim"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="15dp"
+            android:paddingBottom="9dp"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textSize="17sp" />
     </LinearLayout>
 
     <com.midterm.petfocus.ui.art.ArtTextView

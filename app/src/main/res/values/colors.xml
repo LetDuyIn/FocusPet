@@ -4,10 +4,10 @@
     <color name="white">#FFFFFFFF</color>
 
     <!-- Nền và chữ: có bản tối tương ứng trong values-night/colors.xml -->
-    <color name="bg_cream">#FFF8F0</color>
-    <color name="surface_white">#FFFFFF</color>
-    <color name="text_primary">#3D3A50</color>
-    <color name="text_secondary">#8A87A0</color>
+    <color name="bg_cream">#FBF4E6</color>
+    <color name="surface_white">#FFFDF8</color>
+    <color name="text_primary">#2E2A3B</color>
+    <color name="text_secondary">#6B6478</color>
     <color name="card_stroke">#F1EBFF</color>
     <color name="bubble_stroke">#FFE5D0</color>
 
@@ -28,7 +28,35 @@
     <color name="chart_empty">#FFE5D0</color>
     <color name="locked_gray">#C9C6D6</color>
 
+    <!-- Phong cách "Phòng của Mimi": viền mực, giấy kẻ, ô đồ vật -->
+    <color name="ink">#2E2A3B</color>
+    <color name="accent">#F2894B</color>
+    <color name="paper_line">#C9DCEF</color>
+    <color name="paper_margin">#EFA3A3</color>
+    <color name="coin_fill">#FFE3A3</color>
+    <color name="sticky_note">#FFE3A3</color>
+    <color name="tile_peach">#FFE1D6</color>
+    <color name="tile_sky">#DCEBFB</color>
+    <color name="tile_lilac">#E7E3FA</color>
+    <color name="tile_mint">#DDF2EA</color>
+    <color name="stamp_empty">#B9B2C4</color>
+    <color name="paw_today">#FFE9DC</color>
+    <color name="nav_indicator">#FFE1D6</color>
+
+    <!-- Căn phòng là tranh vẽ: giữ nguyên màu ở cả hai chế độ -->
+    <color name="room_ink">#2E2A3B</color>
+    <color name="room_paper">#FFFDF8</color>
+    <color name="room_wall">#F3DDBE</color>
+
+    <!-- Màn Tập trung luôn nền tối ấm, ở cả hai chế độ -->
+    <color name="focus_bg">#2F2A3F</color>
+    <color name="focus_track">#4A4360</color>
+    <color name="focus_text">#FBF4E6</color>
+    <color name="focus_sub">#BDB6CC</color>
+    <color name="focus_break">#6BCB9F</color>
+
     <!-- Tên cũ, giữ lại để không ảnh hưởng chỗ khác -->
     <color name="primar_peach">#FF9F6B</color>
     <color name="secondar_mint">#6BCB9F</color>
+    <color name="accent_text">#B4521A</color>
 </resources>

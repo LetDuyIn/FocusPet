@@ -1,21 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginVertical="4dp"
-    app:cardBackgroundColor="@color/surface_white"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="1dp"
-    app:strokeColor="@color/card_stroke"
-    app:strokeWidth="1dp">
+    android:layout_marginVertical="5dp"
+    android:background="@drawable/bg_ink_card">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="15dp"
+        android:paddingBottom="13dp">
 
         <com.midterm.petfocus.ui.art.ArtTextView
             android:id="@+id/tv_emoji"
@@ -36,8 +34,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:fontFamily="@font/itim"
+                android:textSize="17sp" />
 
             <com.midterm.petfocus.ui.art.ArtTextView
                 android:id="@+id/tv_desc"
@@ -49,10 +47,10 @@
 
         <com.midterm.petfocus.ui.art.ArtButton
             android:id="@+id/btn_buy"
+            style="@style/Widget.FocusPet.InkButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="88dp"
-            android:textSize="13sp"
-            app:cornerRadius="20dp" />
+            android:layout_height="46dp"
+            android:minWidth="84dp"
+            android:textSize="15sp" />
     </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+</FrameLayout>
