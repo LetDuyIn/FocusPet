@@ -14,7 +14,7 @@ class GameRulesTest {
 
     private val now = 1_800_000_000_000L
     private val hour = 3_600_000L
-    private fun pet(block: PetState.() -> PetState = { this }) = PetState(lastUpdated = now).block()
+    private fun pet(block: PetState.() -> PetState = { this }) = PetState(userId = 1L, lastUpdated = now).block()z
 
     // ---------- Lên cấp ----------
 

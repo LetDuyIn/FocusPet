@@ -168,9 +168,12 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         focusVm.onAppShown()
+        lifecycleScope.launch {
+            (application as FocusPetApp).repository.syncFromCloud()
+        }
     }
 
-    /** Điểm danh mỗi ngày một lần khi mở app; điểm danh liên tiếp thì thưởng tăng dần. */
+    /** Điểm danh mỗi ngày một lần khi mở app; điểmdanh liên tiếp thì thưởng tăng dần. */
     private fun checkInIfNeeded() {
         lifecycleScope.launch {
             val (streak, coins) = (application as FocusPetApp).repository.checkIn() ?: return@launch

@@ -1,6 +1,7 @@
 package com.midterm.petfocus.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.withTransaction
 import com.midterm.petfocus.logic.*
 import kotlinx.coroutines.CoroutineScope
@@ -68,8 +69,40 @@ class GameRepository(
                     badgeClaims = badgeDao.getAll(targetUserId),
                     dailyClaims = dailyDao.getAll(targetUserId)
                 )
+            }.onFailure { e ->
+                Log.e("FirebaseSync", "Push failed", e)
             }
         }
+    }
+
+    /** Kéo dữ liệu mới nhất từ Cloud Firestore về Room cho tài khoản online hiện tại. */
+    suspend fun syncFromCloud(): Boolean {
+        val u = uid()
+        if (u <= 0L) return false
+        val user = userDao.get(u) ?: return false
+        val fUid = user.firebaseUid ?: return false
+
+        val cloudData = runCatching { firebaseSync.pullAllData(fUid, u) }
+            .onFailure { e -> Log.e("FirebaseSync", "Sync pull failed", e) }
+            .getOrNull() ?: return false
+
+        db.withTransaction {
+            if (cloudData.pet != null) {
+                petDao.upsert(cloudData.pet)
+            }
+            taskDao.deleteAllForUser(u)
+            cloudData.tasks.forEach { taskDao.insert(it) }
+
+            ownedDao.deleteAllForUser(u)
+            cloudData.ownedItems.forEach { ownedDao.insert(it) }
+
+            focusDao.deleteAllForUser(u)
+            cloudData.focusSessions.forEach { focusDao.insert(it) }
+
+            cloudData.badgeClaims.forEach { badgeDao.insert(it) }
+            cloudData.dailyClaims.forEach { dailyDao.insert(it) }
+        }
+        return true
     }
 
     // ---------- Quản lý tài khoản (Online Firebase + Offline Room) ----------
@@ -142,7 +175,10 @@ class GameRepository(
             }
         }
 
-        val cloudData = runCatching { firebaseSync.pullAllData(fUid, localUser.id) }.getOrNull()
+        val pullResult = runCatching { firebaseSync.pullAllData(fUid, localUser.id) }
+            .onFailure { e -> Log.e("FirebaseSync", "Login pull failed", e) }
+        val cloudData = pullResult.getOrNull()
+
         db.withTransaction {
             if (cloudData != null) {
                 if (cloudData.pet != null) {
@@ -168,7 +204,8 @@ class GameRepository(
             switchUser(localUser.id)
         }
 
-        if (cloudData == null) {
+        // Chỉ đẩy dữ liệu khởi tạo lên Cloud nếu kéo thành công nhưng tài khoản trên Cloud chưa có dữ liệu
+        if (pullResult.isSuccess && cloudData == null) {
             scheduleCloudSync(localUser.id)
         }
         localUser
@@ -190,7 +227,7 @@ class GameRepository(
         Result.success(User(id = newId, username = cleanUser, password = hashed))
     }
 
-    /** Chuyển nhanh giữa các tài khoản đã lưu trên máy (nếu online sẽ kéo thêm dữ liệu mới nhất). */
+    /** Chuyển nhanh giữa các tài khoản đã lưu trên máy và kéo thêm dữ liệu mới nhất từ Cloud. */
     suspend fun login(userId: Long, password: String): Boolean {
         val user = userDao.get(userId) ?: return false
         if (user.firebaseUid != null) {
@@ -198,6 +235,7 @@ class GameRepository(
                 return loginOnline(user.username, password).isSuccess
             }
             switchUser(userId)
+            syncFromCloud()
             return true
         }
         if (user.password.isNotEmpty() && user.password != hashPassword(password)) return false
@@ -490,7 +528,6 @@ class GameRepository(
         currentPetOrNull() ?: PetState(userId = uid().coerceAtLeast(1L), lastUpdated = now())
 
     suspend fun overdueCount(): Int = uid().let { if (it <= 0L) 0 else taskDao.countOverdue(it, now()) }
-
 
     /** Số việc chưa xong có hạn đúng hôm nay. */
     suspend fun dueTodayCount(): Int = uid().let { if (it <= 0L) 0 else taskDao.countDueOn(it, GameRules.startOfDay(now())) }
