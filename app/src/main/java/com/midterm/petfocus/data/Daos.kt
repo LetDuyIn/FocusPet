@@ -100,6 +100,10 @@ interface TaskDao {
 
     @Query("SELECT COUNT(*) FROM tasks WHERE userId = :userId AND isDone = 0 AND dueDate IS NOT NULL AND dueDate + 86400000 <= :now")
     suspend fun countOverdue(userId: Long, now: Long): Int
+
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE userId = :userId AND isDone = 0 AND dueDate IS NOT NULL AND dueDate >= :dayStart AND dueDate < :dayStart + 86400000")
+    suspend fun countDueOn(userId: Long, dayStart: Long): Int
 }
 
 @Dao

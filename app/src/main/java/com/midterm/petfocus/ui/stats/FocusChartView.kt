@@ -18,14 +18,18 @@ class FocusChartView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private fun c(id: Int) = ContextCompat.getColor(context, id)
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.peach) }
-    private val todayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.peach_dark) }
+    private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.ink); style = Paint.Style.STROKE; strokeWidth = 2 * resources.displayMetrics.density }
+    private val baseline = Paint().apply { color = c(R.color.ink); strokeWidth = 2 * resources.displayMetrics.density }
+    private val itim = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.itim)
+    private val todayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.accent) }
     private val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.chart_empty) }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = c(R.color.text_secondary); textSize = 12 * density; textAlign = Paint.Align.CENTER
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = c(R.color.text_primary); textSize = 11 * density; textAlign = Paint.Align.CENTER
-        isFakeBoldText = true
+        typeface = itim
+        textSize = 13 * density
     }
     private val rect = RectF()
 
@@ -43,6 +47,8 @@ class FocusChartView @JvmOverloads constructor(
         val max = (days.maxOf { it.minutes }).coerceAtLeast(1)
         val radius = 6 * density
 
+        canvas.drawLine(0f, chartBottom, width.toFloat(), chartBottom, baseline)
+        labelPaint.typeface = itim
         days.forEachIndexed { i, d ->
             val cx = slot * i + slot / 2
             val h = (chartBottom - chartTop) * d.minutes / max
@@ -54,6 +60,7 @@ class FocusChartView @JvmOverloads constructor(
                 else -> barPaint
             }
             canvas.drawRoundRect(rect, radius, radius, paint)
+            if (d.minutes > 0) canvas.drawRoundRect(rect, radius, radius, inkPaint)
             if (d.minutes > 0) canvas.drawText("${d.minutes}", cx, rect.top - 4 * density, valuePaint)
             canvas.drawText(d.label, cx, height - 4 * density, labelPaint)
         }

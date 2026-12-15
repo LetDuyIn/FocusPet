@@ -1,6 +1,7 @@
 package com.midterm.petfocus
 
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -21,6 +23,7 @@ import com.midterm.petfocus.logic.GameRules
 import com.midterm.petfocus.ui.focus.FocusMode
 import com.midterm.petfocus.ui.focus.FocusUiState
 import com.midterm.petfocus.ui.focus.FocusViewModel
+import com.midterm.petfocus.ui.focus.YarnTimerView
 import com.midterm.petfocus.ui.pet.PetViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -30,10 +33,7 @@ class FocusFragment : Fragment(R.layout.fragment_focus) {
     private val vm: FocusViewModel by activityViewModels()
     private val petVm: PetViewModel by activityViewModels()
 
-    private val peach get() = ContextCompat.getColor(requireContext(), R.color.peach)
-    private val mint get() = ContextCompat.getColor(requireContext(), R.color.mint)
-    private val surface get() = ContextCompat.getColor(requireContext(), R.color.surface_white)
-    private val muted get() = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+    private fun color(res: Int) = ContextCompat.getColor(requireContext(), res)
 
     private val presetMinutes = listOf(15, 25, 45)
 
@@ -81,23 +81,37 @@ class FocusFragment : Fragment(R.layout.fragment_focus) {
         petName: String
     ) {
         val isBreak = s.running && s.mode == FocusMode.BREAK
-        val accent = if (isBreak) mint else peach
+        val accent = color(if (isBreak) R.color.focus_break else R.color.accent)
 
         val totalSec = (s.remainingMs + 999) / 1000
         b.tvTimerCountdown.text = "%02d:%02d".format(totalSec / 60, totalSec % 60)
-        b.cardTimerCircle.strokeColor = accent
+
+        // Cuộn len tháo dần theo thời gian còn lại; mèo ngủ khi tập trung, vươn vai khi nghỉ
+        val totalMs = (if (isBreak) s.breakMinutes else s.selectedMinutes) * 60_000L
+        b.yarnTimer.progress = if (s.running && totalMs > 0) s.remainingMs.toFloat() / totalMs else 1f
+        b.yarnTimer.yarnColor = accent
+        b.yarnTimer.pose = when {
+            isBreak -> YarnTimerView.CatPose.STRETCHING
+            s.running -> YarnTimerView.CatPose.SLEEPING
+            else -> YarnTimerView.CatPose.AWAKE
+        }
+        b.tvFocusHeader.text = when {
+            isBreak -> "Giờ nghỉ"
+            s.running -> "Đang tập trung"
+            else -> "Tập trung"
+        }
 
         val (coins, exp) = GameRules.focusReward(s.selectedMinutes)
         b.tvFocusDesc.text = when {
-            isBreak -> "🌿 Giờ nghỉ ${s.breakMinutes} phút: đứng dậy, uống nước. Rời app thoải mái!"
-            s.running -> "Đừng rời app! Tắt màn hình thì không sao. Phần thưởng: +$coins 🪙 • +$exp EXP"
-            else -> "Hoàn thành ${s.selectedMinutes} phút để nhận +$coins 🪙 • +$exp EXP"
+            isBreak -> "Nghỉ ${s.breakMinutes} phút: đứng dậy, uống nước. Rời app thoải mái."
+            s.running -> "Đừng rời app nhé, tắt màn hình thì không sao. Thưởng +$coins 🪙 · +$exp EXP"
+            else -> "Học đủ ${s.selectedMinutes} phút để nhận +$coins 🪙 · +$exp EXP"
         }
 
         b.tvSessionStatus.text = when {
-            s.away -> "⚠️ Quay lại ngay kẻo thất bại!"
-            isBreak -> "$petName đang nghỉ ngơi cùng bạn 😴"
-            s.running -> "$petName đang ngồi học cùng bạn"
+            s.away -> "Quay lại ngay kẻo thua!"
+            isBreak -> "$petName đang vươn vai"
+            s.running -> "$petName ngủ trên cuộn len"
             else -> today
         }
 
@@ -106,21 +120,38 @@ class FocusFragment : Fragment(R.layout.fragment_focus) {
             s.running -> "Bỏ cuộc"
             else -> "Bắt đầu tập trung"
         }
-        b.btnStartFocus.backgroundTintList =
-            ColorStateList.valueOf(if (s.running && !isBreak) muted else accent)
 
         val isCustom = s.selectedMinutes !in presetMinutes
-        b.btnPresetCustom.text = if (isCustom) "${s.selectedMinutes} phút" else "Khác"
+        b.btnPresetCustom.text = if (isCustom) "${s.selectedMinutes}p" else "Khác"
         (presets + b.btnPresetCustom).forEachIndexed { i, btn ->
             val selected = if (i < presetMinutes.size) presetMinutes[i] == s.selectedMinutes else isCustom
             btn.isEnabled = !s.running
             btn.isAllCaps = false
-            btn.backgroundTintList = ColorStateList.valueOf(if (selected) peach else surface)
-            btn.setTextColor(if (selected) Color.WHITE else peach)
-            btn.strokeColor = ColorStateList.valueOf(peach)
-            btn.strokeWidth = if (selected) 0 else resources.displayMetrics.density.toInt()
+            btn.backgroundTintList = ColorStateList.valueOf(if (selected) color(R.color.accent) else Color.TRANSPARENT)
+            btn.setTextColor(color(if (selected) R.color.room_ink else R.color.focus_text))
+            btn.strokeColor = ColorStateList.valueOf(color(if (selected) R.color.accent else R.color.focus_track))
             btn.alpha = if (s.running && !selected) 0.4f else 1f
         }
+    }
+
+    /** Nền tối tràn lên cả dải thanh trạng thái, chữ giờ/pin đổi sang màu sáng. */
+    override fun onResume() {
+        super.onResume()
+        setDarkChrome(true)
+    }
+
+    override fun onPause() {
+        setDarkChrome(false)
+        super.onPause()
+    }
+
+    private fun setDarkChrome(dark: Boolean) {
+        val act = activity ?: return
+        act.findViewById<View>(R.id.nav_host_fragment)
+            .setBackgroundColor(if (dark) color(R.color.focus_bg) else Color.TRANSPARENT)
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(act.window, act.window.decorView)
+            .isAppearanceLightStatusBars = !dark && !night
     }
 
     /** Hộp thoại kéo thanh trượt để chọn từ 5 đến 120 phút. */

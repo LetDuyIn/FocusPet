@@ -36,7 +36,7 @@ data class FocusUiState(
 
 sealed class FocusResult {
     /** [breakMinutes]: giờ nghỉ gợi ý (5 phút, hoặc 15 phút sau mỗi 4 phiên). */
-    data class Completed(val minutes: Int, val reward: Reward, val breakMinutes: Int) : FocusResult()
+    data class Completed(val minutes: Int, val reward: Reward, val breakMinutes: Int, val longBreak: Boolean = false) : FocusResult()
     data class Failed(val reason: String) : FocusResult()
     data object BreakDone : FocusResult()
 }
@@ -46,13 +46,16 @@ sealed class FocusResult {
  * nên được tạo bằng activityViewModels(). Đồng hồ vẫn chạy khi đổi tab.
  *
  * Luật: tắt màn hình (úp điện thoại) vẫn tính là đang tập trung.
- * Mở app khác khi màn hình đang bật quá 5 giây thì thất bại.
+ * Mở app khác khi màn hình đang bật quá số giây cho phép (Cài đặt, mặc định 5 giây) thì thất bại.
  * Giờ nghỉ thì được rời app thoải mái.
  */
 class FocusViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as FocusPetApp).repository
+    private val settings = (app as FocusPetApp).settings
 
-    private val _state = MutableStateFlow(FocusUiState())
+    private val _state = MutableStateFlow(
+        settings.defaultFocusMinutes.let { FocusUiState(selectedMinutes = it, remainingMs = it * 60_000L) }
+    )
     val state: StateFlow<FocusUiState> = _state.asStateFlow()
 
     /** Kết quả phiên chưa được hiển thị; UI hiện xong thì gọi [consumeResult]. */
@@ -117,8 +120,9 @@ class FocusViewModel(app: Application) : AndroidViewModel(app) {
         val reward = repo.completeFocus(startWallTime, minutes)
         // Đếm lại sau khi lưu phiên vừa xong để biết có tới lượt nghỉ dài không
         val done = repo.focusSessionsToday().first()
-        val breakMinutes = if (minutes <= 1) 1 else GameRules.breakMinutesAfter(done)
-        _result.value = FocusResult.Completed(minutes, reward, breakMinutes)
+        val breakMinutes = if (minutes <= 1) 1
+            else GameRules.breakMinutesAfter(done, settings.shortBreakMinutes, settings.longBreakMinutes)
+        _result.value = FocusResult.Completed(minutes, reward, breakMinutes, longBreak = minutes > 1 && GameRules.isLongBreak(done))
     }
 
     private suspend fun completeBreak() {
@@ -161,7 +165,7 @@ class FocusViewModel(app: Application) : AndroidViewModel(app) {
         if (!s.running || s.mode != FocusMode.FOCUS || !screenOn) return
         _state.update { it.copy(away = true) }
         graceJob = viewModelScope.launch {
-            delay(GameRules.LEAVE_GRACE_MS)
+            delay(settings.leaveGraceSeconds * 1000L)
             if (_state.value.running && _state.value.mode == FocusMode.FOCUS) {
                 stop(SessionStatus.FAILED, "Bạn đã rời app khi đang tập trung. Thú cưng buồn lắm 💔")
             }

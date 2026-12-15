@@ -85,7 +85,7 @@ class PetWidget : AppWidgetProvider() {
 
             views.setTextViewText(R.id.tv_name, "${pet.name} • Lv.${pet.level} ${stage.label}")
             // Widget chỉ hiện được chữ thường nên bỏ emoji trong lời thoại
-            views.setTextViewText(R.id.tv_mood, ArtIcons.plain(GameRules.dialogue(pet)))
+            views.setTextViewText(R.id.tv_mood, ArtIcons.plain(GameRules.dialogue(pet, (context.applicationContext as FocusPetApp).settings.ownerName)))
             views.setProgressBar(R.id.progress_hunger, 100, pet.hunger.toInt(), false)
             views.setProgressBar(R.id.progress_happiness, 100, pet.happiness.toInt(), false)
             views.setTextViewText(R.id.tv_coins, "${pet.coins} xu")

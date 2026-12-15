@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 sealed class ActionResult {
@@ -16,8 +17,16 @@ sealed class ActionResult {
     data class Failure(val reason: String) : ActionResult()
 }
 
+/**
+ * Nơi duy nhất ghi dữ liệu. Mọi thay đổi xu/EXP/chỉ số đều chạy trong transaction,
+ * luôn trừ chỉ số theo thời gian (decay) trước khi cộng/trừ và đồng bộ ngầm lên Cloud Firestore.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-class GameRepository(private val db: AppDatabase, context: Context) {
+class GameRepository(
+    private val db: AppDatabase,
+    context: Context,
+    private val ownerName: () -> String = { AppSettings(context).ownerName }
+) {
     private val userDao = db.userDao()
     private val petDao = db.petDao()
     private val taskDao = db.taskDao()
@@ -245,7 +254,7 @@ class GameRepository(private val db: AppDatabase, context: Context) {
             val acted = GameRules.applyAction(pet, action, now).let { it.copy(coins = it.coins - action.cost) }
             val (leveled, gained) = GameRules.addExp(acted, action.exp)
             petDao.upsert(leveled)
-            ActionResult.Success(GameRules.actionMessage(leveled, action), gained)
+            ActionResult.Success(GameRules.actionMessage(leveled, action, ownerName()), gained)
         }
         if (res is ActionResult.Success) scheduleCloudSync()
         return res
@@ -471,14 +480,28 @@ class GameRepository(private val db: AppDatabase, context: Context) {
         return reward
     }
 
-    // ---------- Nhắc nhở & Widget ----------
+    // ---------- Nhắc nhở, Widget & Đặt lại dữ liệu ----------
     suspend fun currentPetOrNull(): PetState? = db.withTransaction {
         val u = uid(); if (u <= 0L) return@withTransaction null
         loadPet(u, now()).also { petDao.upsert(it) }
     }
 
+    suspend fun currentPet(): PetState =
+        currentPetOrNull() ?: PetState(userId = uid().coerceAtLeast(1L), lastUpdated = now())
+
     suspend fun overdueCount(): Int = uid().let { if (it <= 0L) 0 else taskDao.countOverdue(it, now()) }
+
+
+    /** Số việc chưa xong có hạn đúng hôm nay. */
+    suspend fun dueTodayCount(): Int = uid().let { if (it <= 0L) 0 else taskDao.countDueOn(it, GameRules.startOfDay(now())) }
+
     suspend fun pendingTaskCount(): Int = uid().let { if (it <= 0L) 0 else taskDao.countPending(it) }
+
+    /** Xóa toàn bộ dữ liệu chơi (pet, việc, phiên, đồ đã mua...) để chơi lại từ đầu. */
+    suspend fun resetAll() = withContext(Dispatchers.IO) {
+        db.clearAllTables()
+        logout()
+    }
 
     // ---------- Tập trung ----------
     fun focusMinutesToday(): Flow<Int> = currentUserId.flatMapLatest { uid ->

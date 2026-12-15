@@ -5,24 +5,24 @@ import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
 import android.widget.EditText
-import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.midterm.petfocus.data.PetState
 import com.midterm.petfocus.databinding.FragmentPetBinding
+import com.midterm.petfocus.databinding.ItemPetObjectBinding
 import com.midterm.petfocus.logic.GameRules
 import com.midterm.petfocus.logic.GrowthStage
 import com.midterm.petfocus.logic.Mood
 import com.midterm.petfocus.logic.PetAction
 import com.midterm.petfocus.ui.RewardFx
 import com.midterm.petfocus.ui.art.ArtIcons
+import com.midterm.petfocus.ui.art.Ink
 import com.midterm.petfocus.ui.pet.PetReaction
 import com.midterm.petfocus.ui.pet.PetViewModel
 import com.midterm.petfocus.ui.pet.ShopSheet
@@ -44,27 +44,50 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
     /** Đang hiện phản hồi của một hành động thì tạm không ghi đè lời thoại/animation theo tâm trạng. */
     private var reactionJob: Job? = null
 
-    private lateinit var actionButtons: Map<PetAction, MaterialButton>
+    /** Một đồ vật trong phòng gắn với một hành động chăm mèo và một chỉ số. */
+    private class RoomObject(
+        val action: PetAction,
+        val view: ItemPetObjectBinding,
+        val label: String,
+        val icon: Int,
+        val tile: Int,
+        val bar: Int,
+        val stat: (PetState) -> Float
+    )
+
+    private lateinit var objects: List<RoomObject>
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val b = FragmentPetBinding.bind(view)
         binding = b
         currentAnim = "pet_idle.json" // layout đã tự phát pet_idle
 
-        actionButtons = mapOf(
-            PetAction.FEED to b.btnFeed,
-            PetAction.CUDDLE to b.btnCuddle,
-            PetAction.CLEAN to b.btnClean,
-            PetAction.SLEEP to b.btnSleep
+        objects = listOf(
+            RoomObject(PetAction.FEED, b.objHunger, "Bát ăn", R.drawable.art_fish, R.color.tile_peach, R.color.peach) { it.hunger },
+            RoomObject(PetAction.CUDDLE, b.objHappy, "Cuộn len", R.drawable.art_heart, R.color.tile_sky, R.color.sky) { it.happiness },
+            RoomObject(PetAction.SLEEP, b.objEnergy, "Đệm ngủ", R.drawable.art_moon, R.color.tile_lilac, R.color.indigo) { it.energy },
+            RoomObject(PetAction.CLEAN, b.objClean, "Chậu tắm", R.drawable.art_drop, R.color.tile_mint, R.color.mint) { it.cleanliness }
         )
-        actionButtons.forEach { (action, btn) -> btn.setOnClickListener { vm.act(action) } }
+        val ctx = requireContext()
+        objects.forEach { o ->
+            o.view.objRoot.background = Ink.box(ctx, Ink.color(ctx, o.tile))
+            o.view.objIcon.setImageResource(o.icon)
+            o.view.objLabel.text = o.label
+            o.view.objBar.progressTintList = android.content.res.ColorStateList.valueOf(Ink.color(ctx, o.bar))
+            o.view.objRoot.contentDescription = "${o.label}: ${o.action.label}"
+            o.view.objRoot.setOnClickListener { vm.act(o.action) }
+        }
 
+        // Mở bảng chọn / đăng nhập tài khoản Firebase
         b.tvCurrentUser.setOnClickListener {
             if (parentFragmentManager.findFragmentByTag(UserSheet.TAG) == null) {
                 UserSheet(required = false).show(parentFragmentManager, UserSheet.TAG)
             }
         }
         b.tvPetLevel.setOnLongClickListener { showRenameDialog(); true }
+        b.btnSettings.setOnClickListener {
+            startActivity(android.content.Intent(requireContext(), SettingsActivity::class.java))
+        }
         b.cardPetStage.setOnClickListener { vm.act(PetAction.CUDDLE) }
         b.btnAddWidget.setOnClickListener {
             if (!PetWidget.requestPin(requireContext())) {
@@ -86,11 +109,9 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
                 }
                 launch { vm.reactions.collect(::showReaction) }
                 launch {
+                    // Phông nền mua ở cửa hàng chính là giấy dán tường của căn phòng
                     vm.backgroundColor.collect { hex ->
-                        b.cardPetStage.setCardBackgroundColor(
-                            hex?.let { Color.parseColor(it) }
-                                ?: ContextCompat.getColor(requireContext(), R.color.surface_white)
-                        )
+                        b.roomView.wallColor = hex?.let { Color.parseColor(it) }
                     }
                 }
                 // Mỗi giây: cập nhật đếm ngược thời gian hồi của các nút
@@ -104,6 +125,7 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
                 launch {
                     while (true) {
                         b.btnAddWidget.isVisible = PetWidget.canRequestPin(requireContext())
+                        b.roomView.invalidate() // đồng hồ treo tường và cửa sổ theo giờ thật
                         vm.refresh()
                         delay(60_000)
                     }
@@ -116,21 +138,25 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
         val b = binding ?: return
         val username = vm.currentUser.value?.username ?: "Tài khoản"
         b.tvCurrentUser.text = "🐾 $username ▾"
-        b.tvPetLevel.text = "Level ${p.level} • ${p.name} 🐱"
+        b.tvPetLevel.text = p.name
+        b.tvPetSub.text = "${GrowthStage.of(p.level).label} · cấp ${p.level}"
         renderGrowth(b, p)
         playRewardEffects(b, p)
-        b.progressHunger.progress = p.hunger.toInt()
-        b.progressHappiness.progress = p.happiness.toInt()
-        b.progressEnergy.progress = p.energy.toInt()
-        b.progressClean.progress = p.cleanliness.toInt()
+        b.roomView.hunger = p.hunger
+        b.roomView.happiness = p.happiness
+        objects.forEach { o ->
+            val v = o.stat(p).toInt()
+            o.view.objValue.text = "$v%"
+            o.view.objBar.progress = v
+        }
 
         val need = GameRules.expToNext(p.level)
         b.progressExp.max = need
         b.progressExp.progress = p.exp
-        b.tvExp.text = "⭐ ${p.exp}/$need"
+        b.tvExp.text = "⭐ ${p.exp}/$need EXP"
 
         if (reactionJob?.isActive != true) {
-            b.tvPetDialogue.text = GameRules.dialogue(p)
+            b.tvPetDialogue.text = GameRules.dialogue(p, (requireActivity().application as FocusPetApp).settings.ownerName)
             playAnim(animForMood(GameRules.mood(p)))
         }
         renderButtons(p)
@@ -163,8 +189,8 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
         b.ivAccessory.translationY = headTop - size * 0.75f
 
         b.tvStage.text = stage.next?.let {
-            "${stage.label} • còn ${it.minLevel - p.level} cấp nữa để thành ${it.label}"
-        } ?: "👑 ${stage.label} • đã lớn hết cỡ!"
+            "còn ${it.minLevel - p.level} cấp nữa thành ${it.label}"
+        } ?: "${stage.label}: đã lớn hết cỡ"
     }
 
     /**
@@ -175,7 +201,7 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
     private fun playRewardEffects(b: FragmentPetBinding, p: PetState) {
         val prev = lastShown
         lastShown = p
-        val coinText = { c: Int -> "🪙 $c Xu 🛒" }
+        val coinText = { c: Int -> "🪙 $c" }
         if (prev == null || prev.userId != p.userId) { b.tvCoins.text = coinText(p.coins); return }
 
         val coinDelta = p.coins - prev.coins
@@ -196,7 +222,7 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
             RewardFx.floatText(b.lottiePet, "🎉 ${newStage.label}!", R.color.peach_dark)
             Snackbar.make(
                 b.root,
-                ArtIcons.art(requireContext(), "🎉 ${p.name} đã lớn thành ${newStage.label}! Có phụ kiện mới rồi nè ✨")!!,
+                ArtIcons.art(requireContext(), "🎉 ${p.name} đã lớn thành ${newStage.label}! Có phụ kiện mới rồi nè")!!,
                 Snackbar.LENGTH_LONG
             ).show()
         } else if (p.level > prev.level) {
@@ -209,15 +235,15 @@ class PetFragment : Fragment(R.layout.fragment_pet) {
 
     private fun renderButtons(p: PetState) {
         val now = System.currentTimeMillis()
-        actionButtons.forEach { (action, btn) ->
+        objects.forEach { o ->
+            val action = o.action
             val left = GameRules.cooldownLeft(p, action, now)
-            btn.text = when {
-                left > 0 -> "${action.label}\n${(left + 999) / 1000}s"
-                action.cost > 0 -> "${action.label}\n${action.cost}🪙"
-                // Luôn 2 dòng để 4 nút cao bằng nhau
-                else -> "${action.label}\nMiễn phí"
+            o.view.objAction.text = when {
+                left > 0 -> "chờ ${(left + 999) / 1000}s"
+                action.cost > 0 -> "${action.label} ${action.cost}🪙"
+                else -> action.label
             }
-            btn.alpha = if (left > 0 || p.coins < action.cost) 0.5f else 1f
+            o.view.objRoot.alpha = if (left > 0 || p.coins < action.cost) 0.65f else 1f
         }
     }
 

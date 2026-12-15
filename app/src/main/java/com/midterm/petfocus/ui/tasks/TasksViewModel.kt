@@ -38,9 +38,9 @@ class TasksViewModel(app: Application) : AndroidViewModel(app) {
         val left = list.count { !it.isDone }
         val overdue = list.count { GameRules.isOverdue(it, now) }
         buildString {
-            append("Hôm nay xong $done việc • +$coins xu. Còn $left việc chưa làm")
-            if (overdue > 0) append(", $overdue việc quá hạn ⚠️")
-            append(".")
+            append(if (left == 0) "Xong hết rồi" else "Còn $left việc")
+            if (overdue > 0) append(" · $overdue quá hạn")
+            append(" · hôm nay xong $done việc, +$coins xu")
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khối viền mực với bóng cứng lệch xuống phải (không mờ) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="3dp" android:top="3dp">
+        <shape><corners android:radius="2dp" /><solid android:color="@color/ink" /></shape>
+    </item>
+    <item android:right="3dp" android:bottom="3dp">
+        <shape><corners android:radius="2dp" /><solid android:color="@color/sticky_note" /><stroke android:width="2dp" android:color="@color/ink" /></shape>
+    </item>
+</layer-list>

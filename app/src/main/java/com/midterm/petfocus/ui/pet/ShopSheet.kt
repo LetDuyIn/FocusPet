@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.activityViewModels
 import com.midterm.petfocus.R
+import com.midterm.petfocus.ui.art.Ink
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -94,7 +95,9 @@ private class ShopAdapter(private val onClick: (ShopRow) -> Unit) :
         b.tvName.text = item.name
         b.tvDesc.text = item.description
         // Đặt lại nền mỗi lần bind để view tái sử dụng không giữ màu của món trước
-        b.tvEmoji.setBackgroundColor(item.color?.let { Color.parseColor(it) } ?: Color.TRANSPARENT)
+        b.tvEmoji.background = item.color?.let {
+            Ink.box(b.root.context, Color.parseColor(it), radiusDp = 8f, shadowDp = 0f)
+        }
 
         val isBg = item.type == ItemType.BACKGROUND
         val (label, enabled) = when {
@@ -106,13 +109,6 @@ private class ShopAdapter(private val onClick: (ShopRow) -> Unit) :
         b.btnBuy.text = label
         b.btnBuy.isEnabled = enabled
         b.btnBuy.alpha = if (enabled && !row.owned && !row.affordable) 0.5f else 1f
-        val tint = when {
-            isBg && row.owned -> R.color.mint
-            row.locked -> R.color.locked_gray
-            else -> R.color.peach
-        }
-        b.btnBuy.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(b.root.context, tint))
-        b.btnBuy.setTextColor(Color.WHITE)
         b.btnBuy.setOnClickListener { onClick(row) }
     }
 }
