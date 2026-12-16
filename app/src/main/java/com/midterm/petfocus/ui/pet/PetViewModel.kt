@@ -26,7 +26,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
 
     val pet: StateFlow<PetState?> = repo.pet
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
+    val currentUser: StateFlow<com.midterm.petfocus.data.User?> = repo.currentUser
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val ownedItems: StateFlow<List<OwnedItem>> = repo.ownedItems
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

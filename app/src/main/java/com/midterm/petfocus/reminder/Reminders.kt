@@ -87,7 +87,7 @@ object Reminders {
 class PetReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repo = (applicationContext as FocusPetApp).repository
-        val pet = repo.currentPet()
+        val pet = repo.currentPetOrNull() ?: return Result.success()
         val overdue = repo.overdueCount()
         val settings = (applicationContext as FocusPetApp).settings
         val dueToday = if (settings.dueReminder) repo.dueTodayCount() else 0
