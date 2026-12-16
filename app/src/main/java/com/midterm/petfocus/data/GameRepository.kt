@@ -7,7 +7,9 @@ import com.midterm.petfocus.logic.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +41,9 @@ class GameRepository(
     private val firebaseSync = FirebaseSyncManager()
     private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile private var lastLocalWriteAt = 0L
+    private var pushJob: Job? = null
+
     private val prefs = context.applicationContext.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val _currentUserId = MutableStateFlow(prefs.getLong("current_user_id", -1L))
     val currentUserId: StateFlow<Long> = _currentUserId.asStateFlow()
@@ -55,7 +60,10 @@ class GameRepository(
     // ---------- Đồng bộ ngầm lên Cloud Firestore ----------
     private fun scheduleCloudSync(targetUserId: Long = uid()) {
         if (targetUserId <= 0L) return
-        cloudScope.launch {
+        lastLocalWriteAt = now()
+        pushJob?.cancel()
+        pushJob = cloudScope.launch {
+            delay(300L)
             runCatching {
                 val user = userDao.get(targetUserId) ?: return@launch
                 val fUid = user.firebaseUid ?: return@launch
@@ -82,9 +90,12 @@ class GameRepository(
         val user = userDao.get(u) ?: return false
         val fUid = user.firebaseUid ?: return false
 
+        val pullStartedAt = now()
         val cloudData = runCatching { firebaseSync.pullAllData(fUid, u) }
             .onFailure { e -> Log.e("FirebaseSync", "Sync pull failed", e) }
             .getOrNull() ?: return false
+
+        if (lastLocalWriteAt > pullStartedAt) return false
 
         db.withTransaction {
             if (cloudData.pet != null) {
@@ -179,6 +190,7 @@ class GameRepository(
             .onFailure { e -> Log.e("FirebaseSync", "Login pull failed", e) }
         val cloudData = pullResult.getOrNull()
 
+        lastLocalWriteAt = now()
         db.withTransaction {
             if (cloudData != null) {
                 if (cloudData.pet != null) {
